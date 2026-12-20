@@ -1,0 +1,23 @@
+{
+  "name": "cloudwise",
+  "version": "2.0.0",
+  "description": "CloudWise — Cloud Service Recommendation, Cost Optimization & 24-Hour Auto-Scaling Simulator",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "keywords": [
+    "cloud",
+    "finops",
+    "autoscaling",
+    "hackathon",
+    "cost-optimization",
+    "supabase"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@supabase/supabase-js": "^2.120.1",
+    "dotenv": "^18.0.10"
+  }
+}

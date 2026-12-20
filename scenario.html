@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CloudWise — Shared Scenario</title>
+    <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+
+<nav class="navbar">
+    <div class="navbar-inner">
+        <a href="/" class="brand">
+            <div class="brand-mark">☁</div>
+            <div class="brand-text">
+                <strong>CloudWise</strong>
+                <span>Shared Scenario Report</span>
+            </div>
+        </a>
+        <div class="nav-actions no-print">
+            <a id="openInAppLink" href="/" class="btn btn-primary btn-sm">Open in Simulator</a>
+            <button id="copyLinkBtn" type="button" class="btn btn-secondary btn-sm">Copy Link</button>
+            <button id="printBtn" type="button" class="btn btn-secondary btn-sm">Print PDF</button>
+        </div>
+    </div>
+</nav>
+
+<main class="shared-container">
+    <div id="content">
+        <section class="card">
+            <p style="color:var(--text-soft);margin:0;">Loading shared scenario…</p>
+        </section>
+    </div>
+    <footer class="footer">
+        CloudWise · Shared Report · Cloud Hackathon 2026
+    </footer>
+</main>
+
+<div id="toastContainer" class="toast-container"></div>
+
+<script src="/optimizer.js"></script>
+<script>
+    (function () {
+        "use strict";
+
+        function escapeHtml(value) {
+            return String(value ?? "")
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#39;");
+        }
+
+        function formatINR(num, decimals = 0) {
+            return "₹" + (Number(num) || 0).toLocaleString("en-IN", {
+                minimumFractionDigits: decimals,
+                maximumFractionDigits: decimals
+            });
+        }
+
+        function showToast(msg, type = "info") {
+            const box = document.getElementById("toastContainer");
+            const el = document.createElement("div");
+            el.className = "toast " + type;
+            el.textContent = msg;
+            box.appendChild(el);
+            setTimeout(() => el.remove(), 3000);
+        }
+
+        function resolveScenarioId() {
+            const params = new URLSearchParams(window.location.search);
+            const qId = params.get("id");
+            if (qId) return qId;
+            const match = window.location.pathname.match(/^\/scenario\/([^/]+)$/);
+            return match ? decodeURIComponent(match[1]) : null;
+        }
+
+        function renderChart(sim) {
+            const w = 780, h = 210, padL = 36, padR = 20, padT = 16, padB = 28;
+            const plotW = w - padL - padR, plotH = h - padT - padB;
+            const maxInst = Math.max(...sim.hours.map(x => Math.max(x.required, x.available)), 1);
+            const groupW = plotW / 24;
+            const barW = Math.max(5, (groupW - 6) / 2);
+
+            const bars = sim.hours.map((hr, i) => {
+                const x = padL + i * groupW + 3;
+                const reqH = (hr.required / maxInst) * plotH;
+                const availH = (hr.available / maxInst) * plotH;
+                const color = hr.breach ? "#ef4444" : "#10b981";
+                return `
+                    <rect x="${x.toFixed(1)}" y="${(padT + plotH - reqH).toFixed(1)}" width="${barW.toFixed(1)}" height="${reqH.toFixed(1)}" rx="2" fill="#94a3b8"/>
+                    <rect x="${(x + barW + 1).toFixed(1)}" y="${(padT + plotH - availH).toFixed(1)}" width="${barW.toFixed(1)}" height="${availH.toFixed(1)}" rx="2" fill="${color}"/>
+                    ${i % 2 === 0 ? `<text x="${(padL + i * groupW + groupW / 2).toFixed(1)}" y="${h - 8}" text-anchor="middle" fill="#64748b" font-size="10">${i}h</text>` : ""}
+                `;
+            }).join("");
+
+            return `
+                <svg viewBox="0 0 ${w} ${h}" aria-label="24-hour scaling chart">
+                    <line x1="${padL}" y1="${padT + plotH}" x2="${w - padR}" y2="${padT + plotH}" stroke="#cbd5e1"/>
+                    ${bars}
+                </svg>
+            `;
+        }
+
+        async function loadScenario() {
+            const content = document.getElementById("content");
+            const id = resolveScenarioId();
+
+            if (!id) {
+                content.innerHTML = `
+                    <section class="card">
+                        <h2>Missing Scenario ID</h2>
+                        <p style="color:var(--text-muted);">No scenario identifier was provided in the URL.</p>
+                        <a href="/" class="btn btn-primary">Go to CloudWise Dashboard</a>
+                    </section>
+                `;
+                return;
+            }
+
+            document.getElementById("openInAppLink").href = `/?scenario=${encodeURIComponent(id)}`;
+
+            try {
+                const res = await fetch(`/api/scenarios/${encodeURIComponent(id)}`);
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || "Scenario not found");
+
+                const analysis = data.analysis || window.CloudWiseOptimizer.analyze({
+                    users: data.users,
+                    storage: data.storage,
+                    transfer: data.transfer,
+                    traffic: data.traffic,
+                    os: data.os_control ?? (data.service_model === "IaaS"),
+                    campus: data.on_campus ?? (data.deployment_model === "Private Cloud"),
+                    strategy: data.scaling_strategy || "reactive"
+                });
+
+                const rec = analysis.recommendation;
+                const sim = analysis.activeSimulation;
+                const created = data.created_at ? new Date(data.created_at).toLocaleString() : "—";
+
+                document.title = `CloudWise — ${data.name}`;
+
+                content.innerHTML = `
+                    <section class="hero" style="grid-template-columns:1.4fr 1fr;">
+                        <div>
+                            <div class="hero-badge">Shared Cloud Architecture Scenario</div>
+                            <h1>${escapeHtml(data.name)}</h1>
+                            <p>
+                                ${Number(data.users).toLocaleString("en-IN")} users · ${data.storage} GB storage · ${data.transfer} GB/mo transfer · Saved ${escapeHtml(created)}
+                            </p>
+                        </div>
+                        <div class="hero-kpis">
+                            <div class="hero-kpi">
+                                <small>Service / Deployment</small>
+                                <strong>${escapeHtml(rec.serviceModel)} · ${escapeHtml(rec.deploymentModel.replace(" Cloud", ""))}</strong>
+                            </div>
+                            <div class="hero-kpi">
+                                <small>Cheapest Option</small>
+                                <strong>${formatINR(rec.cheapestCost, 0)}/mo</strong>
+                            </div>
+                            <div class="hero-kpi">
+                                <small>Scaling Savings</small>
+                                <strong>${formatINR(sim.monthlySaving, 0)}/mo</strong>
+                            </div>
+                            <div class="hero-kpi">
+                                <small>SLA Breaches</small>
+                                <strong>${sim.breachHours} hrs/day</strong>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section class="card">
+                        <div class="card-header">
+                            <div class="card-title-group">
+                                <h2>Recommendation Summary</h2>
+                                <p>${escapeHtml(rec.serviceReason)}</p>
+                            </div>
+                            <span class="badge badge-primary">Policy: ${escapeHtml(sim.mode)}</span>
+                        </div>
+                        <div class="rec-grid">
+                            <div class="rec-box highlight">
+                                <div class="rec-label">Service Model</div>
+                                <div class="rec-value">${escapeHtml(rec.serviceModel)}</div>
+                                <div class="rec-sub">${escapeHtml(rec.deploymentModel)}</div>
+                            </div>
+                            <div class="rec-box">
+                                <div class="rec-label">Suggested Instance</div>
+                                <div class="rec-value">${escapeHtml(rec.instance.name)}</div>
+                                <div class="rec-sub">${rec.instance.vcpu} vCPU · ${rec.instance.ramGb} GB RAM · Peak ${analysis.metrics.peakInstances} inst</div>
+                            </div>
+                            <div class="rec-box">
+                                <div class="rec-label">Traffic Shape</div>
+                                <div class="rec-value">${analysis.metrics.peakTraffic} rps peak</div>
+                                <div class="rec-sub">Avg ${analysis.metrics.avgTraffic} rps · Spikiness ${analysis.metrics.spikiness}×</div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section class="card">
+                        <div class="card-header">
+                            <div class="card-title-group">
+                                <h2>Monthly Cost Breakdown (₹)</h2>
+                                <p>Sorted lowest to highest total monthly spend.</p>
+                            </div>
+                            <span class="badge badge-success">Best: ${escapeHtml(rec.cheapestOption)}</span>
+                        </div>
+                        <div class="table-wrap">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Option</th>
+                                        <th class="num">Compute</th>
+                                        <th class="num">Storage</th>
+                                        <th class="num">Transfer</th>
+                                        <th class="num">Total / mo</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${analysis.options.map((o, idx) => `
+                                        <tr class="${idx === 0 ? "best-row" : ""}">
+                                            <td><strong>${escapeHtml(o.name)}</strong></td>
+                                            <td class="num">${formatINR(o.compute, 2)}</td>
+                                            <td class="num">${formatINR(o.storage, 2)}</td>
+                                            <td class="num">${formatINR(o.transfer, 2)}</td>
+                                            <td class="num"><strong>${formatINR(o.total, 2)}</strong></td>
+                                        </tr>
+                                    `).join("")}
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+
+                    <section class="card">
+                        <div class="card-header">
+                            <div class="card-title-group">
+                                <h2>24-Hour Scaling Simulation (${escapeHtml(sim.mode)})</h2>
+                                <p>Capacity waste: ${sim.wastePct}% · Efficiency score: ${sim.efficiencyScore}/100 · CO₂ saved: ${sim.co2SavedKgMonthly} kg/mo</p>
+                            </div>
+                        </div>
+                        <div class="chart-box">
+                            ${renderChart(sim)}
+                            <div class="chart-legend">
+                                <span class="legend-item"><span class="legend-swatch" style="background:#94a3b8"></span>Required</span>
+                                <span class="legend-item"><span class="legend-swatch" style="background:#10b981"></span>Provisioned (OK)</span>
+                                <span class="legend-item"><span class="legend-swatch" style="background:#ef4444"></span>Provisioned (SLA Breach)</span>
+                            </div>
+                        </div>
+                    </section>
+                `;
+            } catch (err) {
+                content.innerHTML = `
+                    <section class="card">
+                        <h2>Could not load scenario</h2>
+                        <p style="color:var(--danger);">${escapeHtml(err.message)}</p>
+                        <a href="/" class="btn btn-primary">Return to Dashboard</a>
+                    </section>
+                `;
+            }
+        }
+
+        document.getElementById("copyLinkBtn").addEventListener("click", async () => {
+            try {
+                await navigator.clipboard.writeText(window.location.href);
+                showToast("Share link copied!", "success");
+            } catch (_) {
+                showToast("Copy from browser address bar.", "warning");
+            }
+        });
+        document.getElementById("printBtn").addEventListener("click", () => window.print());
+
+        loadScenario();
+    })();
+</script>
+</body>
+</html>

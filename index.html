@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CloudWise — Cloud Recommendation, Cost Optimizer & Scaling Simulator</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<nav class="navbar">
+    <div class="navbar-inner">
+        <a href="/" class="brand">
+            <div class="brand-mark">☁</div>
+            <div class="brand-text">
+                <strong>CloudWise</strong>
+                <span>FinOps & Auto-Scaling Advisor</span>
+            </div>
+        </a>
+
+        <div class="nav-links">
+            <a href="#recommend">Recommend</a>
+            <a href="#costs">Costs</a>
+            <a href="#simulator">Simulator</a>
+            <a href="#scenarios">Scenarios</a>
+            <a href="#compare">Compare</a>
+        </div>
+
+        <div class="nav-actions">
+            <span id="statusPill" class="status-pill" title="Backend connection status">
+                <span class="status-dot"></span>
+                <span id="statusText">Connecting…</span>
+            </span>
+            <button id="exportReportBtn" class="btn btn-secondary btn-sm no-print" title="Export JSON report">
+                Export JSON
+            </button>
+            <button id="printBtn" class="btn btn-secondary btn-sm no-print" title="Print / Save PDF report">
+                Print PDF
+            </button>
+            <button id="themeToggleBtn" class="btn btn-secondary btn-icon no-print" title="Toggle dark/light theme" aria-label="Toggle theme">
+                🌙
+            </button>
+        </div>
+    </div>
+</nav>
+
+<main class="container">
+
+    <section class="hero">
+        <div>
+            <div class="hero-badge">⚡ Cloud Hackathon 2026 · Live FinOps Simulator</div>
+            <h1>Pick the right cloud, slash waste, stop SLA breaches.</h1>
+            <p>
+                Model your 24-hour workload traffic to compare IaaS, PaaS, SaaS, and On-Premise pricing in INR,
+                simulate Reactive vs. Predictive auto-scaling, and share live scenarios with your team.
+            </p>
+            <div class="preset-row no-print" id="presetChips">
+                <button type="button" class="preset-chip active" data-template="college">🏫 College ERP</button>
+                <button type="button" class="preset-chip" data-template="food">🍔 Food Delivery</button>
+                <button type="button" class="preset-chip" data-template="exam">📈 Exam Results Spike</button>
+                <button type="button" class="preset-chip" data-template="saas">💼 Steady B2B SaaS</button>
+            </div>
+        </div>
+
+        <div class="hero-kpis">
+            <div class="hero-kpi">
+                <small>Recommended Model</small>
+                <strong id="heroModel">—</strong>
+            </div>
+            <div class="hero-kpi">
+                <small>Lowest Monthly Cost</small>
+                <strong id="heroCost">—</strong>
+            </div>
+            <div class="hero-kpi">
+                <small>Monthly Scaling Saving</small>
+                <strong id="heroSaving">—</strong>
+            </div>
+            <div class="hero-kpi">
+                <small>SLA Breach Hours / Day</small>
+                <strong id="heroBreach">—</strong>
+            </div>
+        </div>
+    </section>
+
+    <div class="workspace-grid">
+
+        <aside class="sidebar-sticky no-print">
+            <section class="card">
+                <div class="card-header">
+                    <div class="card-title-group">
+                        <h2><span class="step-badge">1</span> Workload Details</h2>
+                        <p>Adjust parameters to update all charts live.</p>
+                    </div>
+                </div>
+
+                <div class="field-row">
+                    <div class="field">
+                        <label for="users">Active Users</label>
+                        <input type="number" id="users" value="1200" min="1" step="10">
+                    </div>
+                    <div class="field">
+                        <label for="template">Traffic Template</label>
+                        <select id="template">
+                            <option value="college">College ERP</option>
+                            <option value="food">Food Delivery</option>
+                            <option value="exam">Exam Results Spike</option>
+                            <option value="saas">Steady B2B SaaS</option>
+                            <option value="custom">Custom</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="field-row">
+                    <div class="field">
+                        <label for="storage">Storage (GB)</label>
+                        <input type="number" id="storage" value="250" min="0" step="10">
+                    </div>
+                    <div class="field">
+                        <label for="transfer">Transfer (GB/mo)</label>
+                        <input type="number" id="transfer" value="120" min="0" step="10">
+                    </div>
+                </div>
+
+                <div class="field">
+                    <label for="targetSlider">
+                        Target CPU Utilization
+                        <span class="label-value" id="targetVal">70%</span>
+                    </label>
+                    <input type="range" id="targetSlider" min="50" max="90" step="5" value="70">
+                </div>
+
+                <div class="field">
+                    <label for="strategySelect">Default Auto-Scaling Policy</label>
+                    <select id="strategySelect">
+                        <option value="reactive">Reactive (1-hour lag)</option>
+                        <option value="predictive">Predictive (look-ahead)</option>
+                        <option value="fixed">Fixed Peak (no scaling)</option>
+                    </select>
+                </div>
+
+                <div class="field">
+                    <label for="traffic">
+                        24-Hour Traffic (rps)
+                        <span class="label-value" id="trafficStats">Peak: —</span>
+                    </label>
+                    <textarea id="traffic" rows="3">20,15,10,8,12,25,50,90,120,150,180,200,220,190,160,140,180,220,250,200,150,100,60,30</textarea>
+                    <div class="sparkline-box">
+                        <div class="sparkline-header">
+                            <span>00:00</span>
+                            <span>24-Hour Load Preview</span>
+                            <span>23:00</span>
+                        </div>
+                        <div id="sparklineChart"></div>
+                    </div>
+                </div>
+
+                <label class="toggle-card" for="os">
+                    <input type="checkbox" id="os">
+                    <div>
+                        <strong>I need OS-level control</strong>
+                        <small>Custom kernel, SSH, or legacy runtime (recommends IaaS)</small>
+                    </div>
+                </label>
+
+                <label class="toggle-card" for="campus">
+                    <input type="checkbox" id="campus" checked>
+                    <div>
+                        <strong>Data must stay on campus</strong>
+                        <small>Compliance or residency rule (recommends Private Cloud)</small>
+                    </div>
+                </label>
+
+                <button id="analyzeBtn" type="button" class="btn btn-primary btn-block">
+                    Analyze Workload
+                </button>
+            </section>
+        </aside>
+
+        <div>
+
+            <section class="card" id="recommend">
+                <div class="card-header">
+                    <div class="card-title-group">
+                        <h2><span class="step-badge">2</span> Cloud Recommendation & FinOps Insights</h2>
+                        <p>Architecture guidance matched to your traffic shape and compliance rules.</p>
+                    </div>
+                    <span id="spikinessBadge" class="badge badge-primary">Spikiness: —</span>
+                </div>
+
+                <div id="recommendation"></div>
+                <h3 class="sub-heading">Actionable FinOps Recommendations</h3>
+                <div id="insights" class="insights-grid"></div>
+                <div id="ecoStrip" class="eco-strip"></div>
+            </section>
+
+            <section class="card" id="costs">
+                <div class="card-header">
+                    <div class="card-title-group">
+                        <h2><span class="step-badge">3</span> Monthly Cost Comparison (₹)</h2>
+                        <p>Transparent breakdown: compute + storage (₹2/GB) + transfer (₹5/GB).</p>
+                    </div>
+                    <span id="cheapestBadge" class="badge badge-success">Cheapest: —</span>
+                </div>
+
+                <div id="costSummaryMetrics" class="metric-grid"></div>
+                <div id="costBars" class="cost-bars"></div>
+                <div id="costTable"></div>
+
+                <div class="two-col" style="margin-top: 18px;">
+                    <div>
+                        <h3 class="sub-heading">36-Month Break-Even Analysis (Cloud vs On-Prem)</h3>
+                        <div class="chart-box">
+                            <div id="breakEvenChart"></div>
+                            <div class="chart-legend">
+                                <span class="legend-item"><span class="legend-swatch" style="background:#ef4444"></span>On-Premise</span>
+                                <span class="legend-item"><span class="legend-swatch" style="background:#2563eb"></span>IaaS On-Demand</span>
+                                <span class="legend-item"><span class="legend-swatch" style="background:#10b981"></span>IaaS Auto-Scaled</span>
+                            </div>
+                        </div>
+                        <p id="breakEvenNote" style="margin:0;font-size:0.79rem;color:var(--text-muted);"></p>
+                    </div>
+                    <div>
+                        <h3 class="sub-heading">Multi-Cloud Provider Lens (Est. Monthly)</h3>
+                        <div id="providerGrid" class="provider-grid" style="grid-template-columns: repeat(2, minmax(0, 1fr));"></div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="card" id="simulator">
+                <div class="card-header">
+                    <div class="card-title-group">
+                        <h2><span class="step-badge">4</span> 24-Hour Auto-Scaling Simulator</h2>
+                        <p>Compare Fixed Peak, Reactive (1h lag), and Predictive (look-ahead) scaling.</p>
+                    </div>
+                    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;" class="no-print">
+                        <div class="segmented" id="simModeTabs" role="tablist">
+                            <button type="button" data-mode="reactive" class="active">Reactive</button>
+                            <button type="button" data-mode="predictive">Predictive</button>
+                            <button type="button" data-mode="fixed">Fixed Peak</button>
+                        </div>
+                        <button id="exportCsvBtn" type="button" class="btn btn-secondary btn-sm">Export CSV</button>
+                    </div>
+                </div>
+
+                <div id="simMetrics" class="metric-grid"></div>
+
+                <div class="chart-box" id="simChartBox">
+                    <div id="simChart"></div>
+                    <div id="simTooltip" class="chart-tooltip"></div>
+                    <div class="chart-legend">
+                        <span class="legend-item"><span class="legend-swatch" style="background:#94a3b8"></span>Required Instances</span>
+                        <span class="legend-item"><span class="legend-swatch" style="background:#10b981"></span>Provisioned (OK)</span>
+                        <span class="legend-item"><span class="legend-swatch" style="background:#ef4444"></span>Provisioned (SLA Breach)</span>
+                        <span class="legend-item"><span class="legend-swatch" style="background:#2563eb;height:3px;border-radius:2px;"></span>Traffic (rps)</span>
+                    </div>
+                </div>
+
+                <div id="strategyCompareStrip"></div>
+
+                <details class="hourly-details">
+                    <summary>View 24-Hour Instance & SLA Breakdown Table</summary>
+                    <div id="hourlyTable" style="margin-top:8px;"></div>
+                </details>
+            </section>
+
+            <section class="card" id="scenarios">
+                <div class="card-header">
+                    <div class="card-title-group">
+                        <h2><span class="step-badge">5</span> Saved Scenarios & Shareable Links</h2>
+                        <p>Persist scenarios to Supabase Postgres (or automatic local JSON fallback) and share live links.</p>
+                    </div>
+                    <button id="seedDemoBtn" type="button" class="btn btn-secondary btn-sm no-print">
+                        Load Demo Scenarios
+                    </button>
+                </div>
+
+                <div class="save-bar no-print">
+                    <input type="text" id="scenarioName" maxlength="120" placeholder="e.g., College ERP — Peak Admission Day">
+                    <button id="saveBtn" type="button" class="btn btn-primary">Save & Get Share Link</button>
+                </div>
+
+                <div id="savedScenarios"></div>
+            </section>
+
+            <section class="card" id="compare">
+                <div class="card-header">
+                    <div class="card-title-group">
+                        <h2><span class="step-badge">6</span> Side-by-Side Scenario Comparison</h2>
+                        <p>Benchmark cost, peak load, SLA reliability, and architecture across any two saved scenarios.</p>
+                    </div>
+                </div>
+
+                <div class="compare-controls no-print">
+                    <div>
+                        <label for="scenarioOne">First Scenario</label>
+                        <select id="scenarioOne"></select>
+                    </div>
+                    <div>
+                        <label for="scenarioTwo">Second Scenario</label>
+                        <select id="scenarioTwo"></select>
+                    </div>
+                    <button id="compareBtn" type="button" class="btn btn-primary">Compare</button>
+                </div>
+
+                <div id="comparisonResult">
+                    <div class="empty-state">Save or load at least two scenarios to compare them side by side.</div>
+                </div>
+            </section>
+
+        </div>
+    </div>
+
+    <footer class="footer">
+        CloudWise · Cloud Service Recommendation & Cost Optimization · Cloud Hackathon 2026
+    </footer>
+</main>
+
+<div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+<script src="optimizer.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
